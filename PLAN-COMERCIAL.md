@@ -4,6 +4,14 @@
 **WhatsApp:** `+58 412-353-4275`  
 **Mercado objetivo inicial:** Isla de Margarita (Pampatar, Playa El Ángel, Porlamar, Costa Azul, Playa El Agua, El Yaque, Guacuco) y restaurantes/cafés en Venezuela y LATAM.
 
+## Enlaces de Demo Pública (en vivo)
+* **Inicio (Selector / QR):** https://darknes20007.github.io/brisa-coral-demo/
+* **Menú Cliente (Mesa #4):** https://darknes20007.github.io/brisa-coral-demo/?mesa=4
+* **Pantalla Cocina (KDS):** https://darknes20007.github.io/brisa-coral-demo/?vista=cocina
+* **Pantalla Caja y Gerente:** https://darknes20007.github.io/brisa-coral-demo/?vista=caja
+
+*(La demo pública funciona sin servidor usando tasa BCV en vivo desde API y sincronización instantánea entre pestañas del mismo navegador).*
+
 ---
 
 ## 1. Planes y Precios (con ajuste +\$10 para cubrir servidor y mantenimiento)
@@ -52,11 +60,16 @@ Ejemplo con **Plan Operación (\$35/mes)**:
 >
 > Les escribo desde Margarita porque desarrollé un sistema web pensado para restaurantes y clubes de playa en la isla que resuelve tres problemas diarios: mantener precios al día con la tasa BCV, separar cuentas de grupos en la misma mesa y enviar comandas directo a cocina sin errores.
 >
+> **Pueden probar la demo interactiva aquí ahora mismo:**
+> - Menú Cliente (Mesa #4): https://darknes20007.github.io/brisa-coral-demo/?mesa=4
+> - Pantalla Cocina (KDS): https://darknes20007.github.io/brisa-coral-demo/?vista=cocina
+> - Pantalla Caja y Gerente: https://darknes20007.github.io/brisa-coral-demo/?vista=caja
+>
 > Con un código QR fijo por mesa sus clientes pueden ver precios en USD y Bs calculados automáticamente con la **tasa BCV del día**, abrir **cuentas separadas con su nombre en la misma mesa**, seguir en vivo el estado de su pedido y enviarlo directo a **pantalla de Cocina** (con ticket térmico 80mm) y **Caja** con calculadora de **Pago Mixto (USD + Pago Móvil / Zelle / USDT)**.
 >
 > Estoy abriendo **5 cupos piloto con 14 días de prueba gratis en Margarita** (cero comisiones por venta; planes con servidor y soporte incluidos desde **\$22 a \$35/mes**).
 >
-> Si les interesa, les paso el enlace de la demo interactiva o paso 10 minutos por el local para mostrárselo funcionando en su teléfono.
+> Si les interesa, respóndanme por aquí o por WhatsApp y paso 10 minutos por el local para mostrárselo adaptado a su menú.
 >
 > Saludos,  
 > **Andrés Díaz**  
@@ -64,5 +77,6 @@ Ejemplo con **Plan Operación (\$35/mes)**:
 
 ### WhatsApp / Instagram DM
 > Hola 👋 ¿Cómo están? Desarrollé un sistema de **Menú QR conectado a Cocina y Caja** pensado para locales en Margarita: actualiza la **tasa BCV sola todos los días**, permite **cuentas separadas por nombre en la misma mesa** y calcula **Pago Mixto (USD + Pago Móvil)** en caja.  
-> Estoy dando **14 días de prueba gratis** a los primeros 5 locales en la isla (sin comisiones por venta, planes con servidor incluido desde \$22/mes). ¿Les paso el link de la demo para que lo vean en 1 minuto en su celular?  
+> Aquí pueden probar la demo en 1 minuto en su celular: https://darknes20007.github.io/brisa-coral-demo/?mesa=4  
+> Estoy dando **14 días de prueba gratis** a los primeros 5 locales en la isla (sin comisiones por venta, planes con servidor incluido desde \$22/mes).  
 > — Andrés Díaz · +58 412-353-4275
