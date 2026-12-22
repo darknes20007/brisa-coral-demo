@@ -633,6 +633,26 @@ button {
   color: var(--primary-dark);
 }
 
+.iva-caption {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(244, 247, 246, 0.88);
+}
+
+.fiscal-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.legal-notice-text {
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+
 /* Table Live Strip */
 .table-live-strip {
   background: var(--surface);
@@ -2746,6 +2766,13 @@ button {
 
   .ticket-sub {
     font-size: 11px;
+  }
+
+  .ticket-legal-banner {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+    margin: 2px 0;
   }
 
   .ticket-mesa-big {

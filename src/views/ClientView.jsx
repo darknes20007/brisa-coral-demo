@@ -21,7 +21,14 @@ import {
   saveActiveAccountLocal,
   saveCartLocal,
 } from '../services/posClient';
-import { calcMixedPayment, formatBs, formatRate, formatUsd } from '../utils/currency';
+import {
+  DEFAULT_TAX_CONFIG,
+  calcFiscalBreakdown,
+  formatBs,
+  formatRate,
+  formatShortDate,
+  formatUsd,
+} from '../utils/currency';
 import { getItemUnitPriceUsd } from '../utils/whatsapp';
 import { assetUrl } from '../utils/assets';
 import { CategoryBar } from '../components/CategoryBar';
@@ -78,7 +85,9 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
   const [billSplitCount, setBillSplitCount] = useState(2);
 
   const bcvRate = posState.bcvRate || DEFAULT_BUSINESS.defaultBcvRate;
+  const bcvShortDate = formatShortDate(posState.bcvUpdatedAt);
   const catalogConfig = posState.catalogConfig || DEFAULT_CATALOG_CONFIG;
+  const taxConfig = { ...DEFAULT_TAX_CONFIG, ...(posState.taxConfig || {}) };
 
   useEffect(() => {
     const acc = loadActiveAccountLocal(mesa);
@@ -389,8 +398,14 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
     );
   }
 
-  const billMixed = calcMixedPayment(billTargetTotalUsd, billMixedCash, bcvRate);
-  const perPersonUsd = billTargetTotalUsd / (billSplitEnabled ? billSplitCount : 1);
+  const billFiscal = calcFiscalBreakdown({
+    amountUsd: billTargetTotalUsd,
+    paymentMethod: billPayment,
+    mixedCashUsd: billMixedCash,
+    taxConfig,
+    bcvRate,
+  });
+  const perPersonUsd = billFiscal.grandTotalUsd / (billSplitEnabled ? billSplitCount : 1);
 
   return (
     <div className="app-shell">
@@ -418,7 +433,9 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
 
             <div className="bcv-badge">
               <TrendingUp size={14} aria-hidden="true" />
-              <span>BCV: Bs. {formatRate(bcvRate)}</span>
+              <span>
+                BCV{bcvShortDate ? ` ${bcvShortDate}` : ''}: Bs. {formatRate(bcvRate)}
+              </span>
             </div>
           </div>
 
@@ -437,14 +454,7 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
                 className={currencyMode === 'both' ? 'active' : ''}
                 onClick={() => setCurrencyMode('both')}
               >
-                $ y Bs
-              </button>
-              <button
-                type="button"
-                className={currencyMode === 'usd' ? 'active' : ''}
-                onClick={() => setCurrencyMode('usd')}
-              >
-                Solo $
+                Bs y USD
               </button>
               <button
                 type="button"
@@ -454,6 +464,11 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
                 Solo Bs
               </button>
             </div>
+            <span className="iva-caption">
+              {taxConfig.pricesIncludeIva
+                ? `Precios incluyen IVA (${taxConfig.ivaRate}%)`
+                : `Precios más IVA (${taxConfig.ivaRate}%)`}
+            </span>
           </div>
         </div>
       </header>
@@ -760,16 +775,41 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
                   </div>
                 ))}
 
+                <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                  <span>Base imponible</span>
+                  <span className="tabular">{formatUsd(billFiscal.baseUsd)}</span>
+                </div>
+                <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                  <span>
+                    IVA ({billFiscal.ivaRate}%
+                    {billFiscal.pricesIncludeIva ? ' incluido' : ''})
+                  </span>
+                  <span className="tabular">{formatUsd(billFiscal.ivaUsd)}</span>
+                </div>
+                {billFiscal.igtfUsd > 0 && (
+                  <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--cta-hover)', fontWeight: 700 }}>
+                    <span>IGTF ({billFiscal.igtfRate}% divisas)</span>
+                    <span className="tabular">+{formatUsd(billFiscal.igtfUsd)}</span>
+                  </div>
+                )}
+
                 <div className="summary-row summary-total" style={{ borderTop: 'none' }}>
                   <span>Total a pagar</span>
-                  <span>
-                    {formatUsd(billTargetTotalUsd)} / {formatBs(billTargetTotalUsd, bcvRate)}
+                  <span className="tabular">
+                    {formatUsd(billFiscal.grandTotalUsd)} /{' '}
+                    {formatBs(billFiscal.grandTotalUsd, bcvRate)}
                   </span>
                 </div>
+                <small className="summary-hint">
+                  Pre-cuenta referencial (Documento no fiscal). Solicita tu factura fiscal en Caja.
+                </small>
               </div>
 
               <div className="field-group">
-                <span className="field-label">¿Cómo prefieres pagar?</span>
+                <span className="field-label">
+                  ¿Cómo prefieres pagar?
+                  {taxConfig.isSpecialTaxpayer && ' (Pago en Bs sin IGTF)'}
+                </span>
                 <div className="payment-grid">
                   {BILL_PAYMENT_OPTIONS.map((opt) => (
                     <button
@@ -779,6 +819,9 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
                       onClick={() => setBillPayment(opt.id)}
                     >
                       {opt.label}
+                      {taxConfig.isSpecialTaxpayer && opt.id === 'pago_movil'
+                        ? ' · 0% IGTF'
+                        : ''}
                     </button>
                   ))}
                 </div>
@@ -799,11 +842,17 @@ export function ClientView({ mesa, posState, onNavigate, onNotify }) {
                     />
                     <div className="summary-row">
                       <span>Restante en Pago Móvil:</span>
-                      <strong>
-                        {formatUsd(billMixed.remainingUsd)} ·{' '}
-                        {formatBs(billMixed.remainingUsd, bcvRate)}
+                      <strong className="tabular">
+                        {formatUsd(billFiscal.remainingUsd)} ·{' '}
+                        {formatBs(billFiscal.remainingUsd, bcvRate)}
                       </strong>
                     </div>
+                    {billFiscal.igtfUsd > 0 && (
+                      <small className="summary-hint tabular">
+                        Incluye IGTF ({billFiscal.igtfRate}%): +{formatUsd(billFiscal.igtfUsd)} sobre
+                        el monto en divisas ({formatUsd(billFiscal.foreignPaidUsd)}).
+                      </small>
+                    )}
                   </div>
                 )}
 

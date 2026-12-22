@@ -80,3 +80,14 @@ Ejemplo con **Plan Operación (\$35/mes)**:
 > Aquí pueden probar la demo en 1 minuto en su celular: https://darknes20007.github.io/brisa-coral-demo/?mesa=4  
 > Estoy dando **14 días de prueba gratis** a los primeros 5 locales en la isla (sin comisiones por venta, planes con servidor incluido desde \$22/mes).  
 > — Andrés Díaz · +58 412-353-4275
+
+---
+
+## 4. Alcance No Fiscal y Cumplimiento Legal (Venezuela)
+
+El sistema está diseñado para apoyar el cumplimiento operativo diario en Venezuela:
+* **SUNDDE / BCV:** Muestra precios en **Bolívares** siempre visibles junto al USD referencial, sincronizados con la **tasa oficial del BCV** con su fecha visible. El ajuste manual existe únicamente como respaldo ante fallas de internet y advierte contra el uso de tasas paralelas. *(El establecimiento debe mantener exhibido en caja el cartel oficial con QR de la SUNDDE).*
+* **SENIAT (Providencia 0071 / 000102):** Todas las impresiones térmicas (`80mm`) de cocina y pre-cuenta incluyen la leyenda obligatoria **`DOCUMENTO NO FISCAL / NO VÁLIDO COMO FACTURA`**.
+* **IVA (16%) e IGTF (3%):** En Caja/Gerente se puede indicar si los precios incluyen IVA (16%) y activar la condición de **Contribuyente Especial** para calcular automáticamente el **IGTF (3%)** solo sobre la porción pagada en divisas (y **0%** sobre pagos en Bolívares).
+* **Responsabilidad del comercio:** Este software **no sustituye la máquina fiscal ni la imprenta digital autorizada por el SENIAT**. La facturación tributaria legal es responsabilidad exclusiva de cada restaurante.
+

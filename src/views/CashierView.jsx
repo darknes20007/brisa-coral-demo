@@ -20,7 +20,13 @@ import {
   syncBcvRate,
   updateSettings,
 } from '../services/posClient';
-import { calcMixedPayment, formatBs, formatRate, formatUsd } from '../utils/currency';
+import {
+  DEFAULT_TAX_CONFIG,
+  calcFiscalBreakdown,
+  formatBs,
+  formatRate,
+  formatUsd,
+} from '../utils/currency';
 import { CatalogManager } from '../components/CatalogManager';
 
 const PAYMENT_METHODS = [
@@ -59,6 +65,7 @@ export function CashierView({
   }, [confirmingReset]);
 
   const bcvRate = posState.bcvRate || DEFAULT_BUSINESS.defaultBcvRate;
+  const taxConfig = { ...DEFAULT_TAX_CONFIG, ...(posState.taxConfig || {}) };
 
   useEffect(() => {
     setRateInput(String(bcvRate));
@@ -245,6 +252,15 @@ export function CashierView({
     }
   };
 
+  const handleSaveTaxConfig = async (patch) => {
+    try {
+      await updateSettings({ taxConfig: { ...taxConfig, ...patch } });
+      onNotify('Configuración fiscal actualizada');
+    } catch (err) {
+      onNotify(err.message || 'Error guardando configuración fiscal');
+    }
+  };
+
   const handleCheckout = async () => {
     if (!selectedTableData || scopedOrders.length === 0 || isCheckingOut) return;
     setIsCheckingOut(true);
@@ -301,7 +317,13 @@ export function CashierView({
     };
   }, [posState.closedSales]);
 
-  const mixedCalc = calcMixedPayment(scopedTotalUsd, mixedCashUsd, bcvRate);
+  const cashierFiscal = calcFiscalBreakdown({
+    amountUsd: scopedTotalUsd,
+    paymentMethod,
+    mixedCashUsd,
+    taxConfig,
+    bcvRate,
+  });
 
   const baseUrlChoices = [
     { label: `Este equipo (${window.location.origin})`, value: window.location.origin },
@@ -529,18 +551,39 @@ export function CashierView({
                         ))}
                       </div>
                     ))}
+                    <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                      <span>Base imponible</span>
+                      <span className="tabular">{formatUsd(cashierFiscal.baseUsd)}</span>
+                    </div>
+                    <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+                      <span>
+                        IVA ({cashierFiscal.ivaRate}%
+                        {cashierFiscal.pricesIncludeIva ? ' incluido' : ''})
+                      </span>
+                      <span className="tabular">{formatUsd(cashierFiscal.ivaUsd)}</span>
+                    </div>
+                    {cashierFiscal.igtfUsd > 0 && (
+                      <div className="summary-row" style={{ fontSize: '0.82rem', color: 'var(--cta-hover)', fontWeight: 700 }}>
+                        <span>IGTF ({cashierFiscal.igtfRate}% divisas)</span>
+                        <span className="tabular">+{formatUsd(cashierFiscal.igtfUsd)}</span>
+                      </div>
+                    )}
                     <div className="summary-row summary-total" style={{ borderTop: 'none' }}>
                       <span>
                         {scopedAccount ? `Total ${scopedAccount.name}` : 'Total Mesa'}
                       </span>
-                      <span>
-                        {formatUsd(scopedTotalUsd)} / {formatBs(scopedTotalUsd, bcvRate)}
+                      <span className="tabular">
+                        {formatUsd(cashierFiscal.grandTotalUsd)} /{' '}
+                        {formatBs(cashierFiscal.grandTotalUsd, bcvRate)}
                       </span>
                     </div>
                   </div>
 
                   <div className="field-group" style={{ marginBottom: 12 }}>
-                    <span className="field-label">Método de pago</span>
+                    <span className="field-label">
+                      Método de pago
+                      {taxConfig.isSpecialTaxpayer ? ' (IGTF 3% aplica a divisas)' : ''}
+                    </span>
                     <div className="payment-grid">
                       {PAYMENT_METHODS.map((pm) => (
                         <button
@@ -550,6 +593,9 @@ export function CashierView({
                           onClick={() => setPaymentMethod(pm.id)}
                         >
                           {pm.label}
+                          {taxConfig.isSpecialTaxpayer && pm.id === 'pago_movil'
+                            ? ' · 0%'
+                            : ''}
                         </button>
                       ))}
                     </div>
@@ -568,19 +614,26 @@ export function CashierView({
                           value={mixedCashUsd}
                           onChange={(e) => setMixedCashUsd(e.target.value)}
                         />
-                        {mixedCalc.remainingUsd > 0 ? (
+                        {cashierFiscal.remainingUsd > 0 ? (
                           <div className="summary-row">
                             <span>Falta en Pago Móvil:</span>
-                            <strong>
-                              {formatUsd(mixedCalc.remainingUsd)} ·{' '}
-                              {formatBs(mixedCalc.remainingUsd, bcvRate)}
+                            <strong className="tabular">
+                              {formatUsd(cashierFiscal.remainingUsd)} ·{' '}
+                              {formatBs(cashierFiscal.remainingUsd, bcvRate)}
                             </strong>
                           </div>
                         ) : (
                           <div className="summary-row">
                             <span>Vuelto en USD:</span>
-                            <strong>{formatUsd(mixedCalc.changeUsd)}</strong>
+                            <strong className="tabular">{formatUsd(cashierFiscal.changeUsd)}</strong>
                           </div>
+                        )}
+                        {cashierFiscal.igtfUsd > 0 && (
+                          <small className="summary-hint tabular">
+                            IGTF {cashierFiscal.igtfRate}% por divisas: +
+                            {formatUsd(cashierFiscal.igtfUsd)} (cobrar{' '}
+                            {formatUsd(cashierFiscal.cashWithIgtfUsd)} en divisas).
+                          </small>
                         )}
                       </div>
                     )}
@@ -596,16 +649,21 @@ export function CashierView({
                           tableNumber: selectedTableData.mesa,
                           accountName: scopedAccount ? scopedAccount.name : 'Toda la mesa',
                           orders: scopedOrders,
-                          totalUsd: scopedTotalUsd,
+                          baseUsd: cashierFiscal.baseUsd,
+                          ivaUsd: cashierFiscal.ivaUsd,
+                          ivaRate: cashierFiscal.ivaRate,
+                          igtfUsd: cashierFiscal.igtfUsd,
+                          igtfRate: cashierFiscal.igtfRate,
+                          totalUsd: cashierFiscal.grandTotalUsd,
                           bcvRate,
                           paymentMethod,
                           mixedCashUsd: Number(mixedCashUsd) || 0,
-                          remainingBs: mixedCalc.remainingBs,
+                          remainingBs: cashierFiscal.remainingBs,
                         })
                       }
                     >
-                      <Printer size={16} />
-                      <span>Imprimir Pre-Cuenta (80mm)</span>
+                      <Printer size={16} aria-hidden="true" />
+                      <span>Imprimir Pre-Cuenta (No Fiscal · 80mm)</span>
                     </button>
 
                     <button
@@ -733,7 +791,46 @@ export function CashierView({
                   Ajuste manual
                 </button>
               </form>
+              <small className="legal-notice-text">
+                Usa el ajuste manual únicamente si falla la conexión, colocando siempre la tasa
+                oficial publicada por el BCV. El uso de tasas paralelas está prohibido por la
+                SUNDDE.
+              </small>
             </div>
+
+            <section className="cashier-panel-box" aria-label="Configuración Fiscal">
+              <h3 style={{ marginTop: 0, marginBottom: 8 }}>
+                Configuración Fiscal (SENIAT / SUNDDE)
+              </h3>
+              <div className="fiscal-toggles">
+                <label className="manager-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(taxConfig.pricesIncludeIva)}
+                    onChange={(e) => handleSaveTaxConfig({ pricesIncludeIva: e.target.checked })}
+                  />
+                  <span>Precios de la carta incluyen IVA ({taxConfig.ivaRate}%)</span>
+                </label>
+
+                <label className="manager-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(taxConfig.isSpecialTaxpayer)}
+                    onChange={(e) =>
+                      handleSaveTaxConfig({ isSpecialTaxpayer: e.target.checked })
+                    }
+                  />
+                  <span>
+                    Contribuyente Especial (aplicar IGTF {taxConfig.igtfRate}% a pagos en divisas)
+                  </span>
+                </label>
+              </div>
+              <p className="legal-notice-text" style={{ marginBottom: 0 }}>
+                Este sistema emite comandas internas y pre-cuentas no fiscales. Recuerda exhibir
+                el cartel oficial con QR de la SUNDDE en caja y emitir siempre la factura fiscal
+                legal mediante tu máquina fiscal o imprenta digital autorizada.
+              </p>
+            </section>
 
             <CatalogManager
               catalogConfig={posState.catalogConfig || DEFAULT_CATALOG_CONFIG}

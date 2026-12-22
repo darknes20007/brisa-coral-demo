@@ -1,5 +1,6 @@
 import { DEFAULT_BUSINESS } from '../data/menuData';
 import { DEFAULT_CATALOG_CONFIG } from '../data/catalogDefaults';
+import { DEFAULT_TAX_CONFIG, calcFiscalBreakdown } from '../utils/currency';
 
 const DEMO_STORAGE_KEY = 'brisa_coral_public_demo_v1';
 const DEMO_CHANNEL_NAME = 'brisa_coral_demo_bus';
@@ -26,6 +27,7 @@ function createDefaultDemoState() {
     bcvSource: 'BCV Oficial (Demo)',
     availabilityMap: {},
     catalogConfig: structuredClone(DEFAULT_CATALOG_CONFIG),
+    taxConfig: structuredClone(DEFAULT_TAX_CONFIG),
     autoPrintKitchen: false,
     orderCounter: 100,
     tableAccounts: {},
@@ -69,6 +71,10 @@ function readDemoState() {
               },
             }
           : structuredClone(DEFAULT_CATALOG_CONFIG),
+      taxConfig:
+        parsed?.taxConfig && typeof parsed.taxConfig === 'object'
+          ? { ...DEFAULT_TAX_CONFIG, ...parsed.taxConfig }
+          : structuredClone(DEFAULT_TAX_CONFIG),
       tableAccounts:
         parsed?.tableAccounts && typeof parsed.tableAccounts === 'object'
           ? parsed.tableAccounts
@@ -463,12 +469,15 @@ export async function checkoutTable(mesa, payload) {
     (s, o) => s + o.items.reduce((acc, it) => acc + it.quantity, 0),
     0
   );
-  const totalBs = Number((totalUsd * state.bcvRate).toFixed(2));
   const paymentMethod = String(payload?.paymentMethod || 'pago_movil');
   const mixedCashUsd = Math.max(0, Number(payload?.mixedCashUsd) || 0);
-  const remainingUsd = Math.max(0, Number((totalUsd - mixedCashUsd).toFixed(2)));
-  const remainingBs =
-    paymentMethod === 'mixto' ? Number((remainingUsd * state.bcvRate).toFixed(2)) : 0;
+  const fiscal = calcFiscalBreakdown({
+    amountUsd: totalUsd,
+    paymentMethod,
+    mixedCashUsd,
+    taxConfig: state.taxConfig,
+    bcvRate: state.bcvRate,
+  });
 
   const nowIso = new Date().toISOString();
   const updatedOrders = state.orders.map((o) =>
@@ -504,12 +513,15 @@ export async function checkoutTable(mesa, payload) {
     closedAt: nowIso,
     orderIds: Array.from(orderIds),
     orderNumbers: tableOrders.map((o) => o.orderNumber),
-    totalUsd,
-    totalBs,
+    baseUsd: fiscal.baseUsd,
+    ivaUsd: fiscal.ivaUsd,
+    igtfUsd: fiscal.igtfUsd,
+    totalUsd: fiscal.grandTotalUsd,
+    totalBs: fiscal.grandTotalBs,
     bcvRate: state.bcvRate,
     paymentMethod,
     mixedCashUsd: paymentMethod === 'mixto' ? mixedCashUsd : 0,
-    remainingBs,
+    remainingBs: fiscal.remainingBs,
     itemsCount,
   };
 
@@ -551,6 +563,13 @@ export async function updateSettings(patch) {
   }
   if (patch?.catalogConfig && typeof patch.catalogConfig === 'object') {
     nextState.catalogConfig = patch.catalogConfig;
+  }
+  if (patch?.taxConfig && typeof patch.taxConfig === 'object') {
+    nextState.taxConfig = {
+      ...DEFAULT_TAX_CONFIG,
+      ...(state.taxConfig || {}),
+      ...patch.taxConfig,
+    };
   }
   if (typeof patch?.autoPrintKitchen === 'boolean') {
     nextState.autoPrintKitchen = patch.autoPrintKitchen;

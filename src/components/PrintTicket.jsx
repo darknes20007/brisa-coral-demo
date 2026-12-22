@@ -11,7 +11,9 @@ const PAYMENT_LABELS = {
 
 /**
  * Componente oculto en pantalla que solo se renderiza al imprimir (@media print)
- * con formato de ticket térmico 80mm para Cocina o Caja.
+ * con formato de ticket térmico 80mm para Cocina o Pre-Cuenta de Caja.
+ * Conforme a la Providencia SENIAT 0071, todo tiraje térmico no fiscal debe
+ * identificar claramente "DOCUMENTO NO FISCAL / NO VÁLIDO COMO FACTURA".
  */
 export function PrintTicket({ ticket }) {
   if (!ticket) return null;
@@ -22,17 +24,18 @@ export function PrintTicket({ ticket }) {
       <div className="thermal-ticket" aria-hidden="true">
         <div className="ticket-center">
           <div className="ticket-brand">{DEFAULT_BUSINESS.name}</div>
-          <div className="ticket-sub">COMANDA DE COCINA</div>
+          <div className="ticket-sub">COMANDA INTERNA DE COCINA</div>
+          <div className="ticket-sub">DOCUMENTO NO FISCAL</div>
         </div>
         <div className="ticket-divider" />
         <div className="ticket-mesa-big">MESA #{order.tableNumber}</div>
         <div className="ticket-meta-row">
           <span>Comanda #{order.orderNumber}</span>
           <span>
-            {new Date(order.createdAt).toLocaleTimeString('es-VE', {
+            {new Intl.DateTimeFormat('es-VE', {
               hour: '2-digit',
               minute: '2-digit',
-            })}
+            }).format(new Date(order.createdAt))}
           </span>
         </div>
         {(order.accountName || order.customerName) && (
@@ -65,39 +68,49 @@ export function PrintTicket({ ticket }) {
           </>
         )}
         <div className="ticket-divider" />
-        <div className="ticket-center ticket-sub">¡Buen servicio!</div>
+        <div className="ticket-center ticket-sub">Uso interno de cocina</div>
       </div>
     );
   }
 
-  // Ticket de cuenta para Caja
+  // Pre-cuenta no fiscal para Caja
   const {
     tableNumber,
     accountName,
     orders,
+    baseUsd,
+    ivaUsd = 0,
+    ivaRate = 16,
+    igtfUsd = 0,
+    igtfRate = 3,
     totalUsd,
     bcvRate,
     paymentMethod,
     mixedCashUsd,
     remainingBs,
   } = ticket;
+  const resolvedBase = Number.isFinite(Number(baseUsd)) ? Number(baseUsd) : totalUsd;
+
   return (
     <div className="thermal-ticket" aria-hidden="true">
       <div className="ticket-center">
         <div className="ticket-brand">{DEFAULT_BUSINESS.name}</div>
         <div className="ticket-sub">{DEFAULT_BUSINESS.subtitle}</div>
-        <div className="ticket-sub">PRE-CUENTA / RECIBO</div>
+        <div className="ticket-divider" />
+        <div className="ticket-legal-banner">DOCUMENTO NO FISCAL</div>
+        <div className="ticket-sub">PRE-CUENTA DE CONSUMO</div>
+        <div className="ticket-sub">NO VÁLIDO COMO FACTURA</div>
       </div>
       <div className="ticket-divider" />
       <div className="ticket-mesa-big">MESA #{tableNumber}</div>
       {accountName && <div className="ticket-center ticket-sub">Cuenta: {accountName}</div>}
       <div className="ticket-meta-row">
-        <span>{new Date().toLocaleDateString('es-VE')}</span>
+        <span>{new Intl.DateTimeFormat('es-VE').format(new Date())}</span>
         <span>
-          {new Date().toLocaleTimeString('es-VE', {
+          {new Intl.DateTimeFormat('es-VE', {
             hour: '2-digit',
             minute: '2-digit',
-          })}
+          }).format(new Date())}
         </span>
       </div>
       <div className="ticket-divider" />
@@ -123,6 +136,22 @@ export function PrintTicket({ ticket }) {
       </div>
 
       <div className="ticket-divider" />
+      <div className="ticket-meta-row">
+        <span>Base imponible:</span>
+        <span>{formatUsd(resolvedBase)}</span>
+      </div>
+      {ivaUsd > 0 && (
+        <div className="ticket-meta-row">
+          <span>IVA ({ivaRate}%):</span>
+          <span>{formatUsd(ivaUsd)}</span>
+        </div>
+      )}
+      {igtfUsd > 0 && (
+        <div className="ticket-meta-row">
+          <span>IGTF ({igtfRate}% divisas):</span>
+          <span>{formatUsd(igtfUsd)}</span>
+        </div>
+      )}
       <div className="ticket-meta-row ticket-total-row">
         <span>TOTAL USD:</span>
         <span>{formatUsd(totalUsd)}</span>
@@ -131,7 +160,7 @@ export function PrintTicket({ ticket }) {
         <span>TOTAL BS:</span>
         <span>{formatBs(totalUsd, bcvRate)}</span>
       </div>
-      <div className="ticket-meta-line">Tasa BCV: Bs. {formatRate(bcvRate)}</div>
+      <div className="ticket-meta-line">Tasa oficial BCV: Bs. {formatRate(bcvRate)}</div>
 
       {paymentMethod && (
         <>
@@ -155,7 +184,10 @@ export function PrintTicket({ ticket }) {
       )}
 
       <div className="ticket-divider" />
-      <div className="ticket-center ticket-sub">¡Gracias por visitarnos en Margarita!</div>
+      <div className="ticket-center ticket-sub">*** DOCUMENTO NO FISCAL ***</div>
+      <div className="ticket-center ticket-sub">
+        Exija su factura fiscal en Caja al cancelar.
+      </div>
     </div>
   );
 }

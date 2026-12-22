@@ -9,12 +9,20 @@ const DATA_DIR = path.resolve(__dirname, '../data');
 const STATE_FILE = path.join(DATA_DIR, 'pos-state.json');
 const BCV_API_URL = 'https://ve.dolarapi.com/v1/dolares/oficial';
 
+const DEFAULT_TAX_CONFIG = {
+  pricesIncludeIva: true,
+  ivaRate: 16,
+  isSpecialTaxpayer: false,
+  igtfRate: 3,
+};
+
 const DEFAULT_STATE = {
   bcvRate: 939.56,
   bcvUpdatedAt: new Date().toISOString(),
   bcvSource: 'BCV Oficial (Respaldo)',
   availabilityMap: {},
   catalogConfig: structuredClone(DEFAULT_CATALOG_CONFIG),
+  taxConfig: structuredClone(DEFAULT_TAX_CONFIG),
   autoPrintKitchen: false,
   orderCounter: 100,
   tableAccounts: {},
@@ -62,6 +70,10 @@ function loadPersistedState() {
               },
             }
           : structuredClone(DEFAULT_CATALOG_CONFIG),
+      taxConfig:
+        parsed?.taxConfig && typeof parsed.taxConfig === 'object'
+          ? { ...DEFAULT_TAX_CONFIG, ...parsed.taxConfig }
+          : structuredClone(DEFAULT_TAX_CONFIG),
       tableAccounts:
         parsed?.tableAccounts && typeof parsed.tableAccounts === 'object'
           ? parsed.tableAccounts
@@ -477,10 +489,34 @@ export function createPosApiMiddleware() {
           (sum, o) => sum + o.items.reduce((acc, it) => acc + it.quantity, 0),
           0
         );
-        const totalBs = Number((totalUsd * state.bcvRate).toFixed(2));
         const paymentMethod = String(body?.paymentMethod || 'pago_movil');
         const mixedCashUsd = Math.max(0, Number(body?.mixedCashUsd) || 0);
-        const remainingUsd = Math.max(0, Number((totalUsd - mixedCashUsd).toFixed(2)));
+        const taxCfg = { ...DEFAULT_TAX_CONFIG, ...(state.taxConfig || {}) };
+        const baseUsd = taxCfg.pricesIncludeIva
+          ? Number((totalUsd / (1 + taxCfg.ivaRate / 100)).toFixed(2))
+          : Number(totalUsd.toFixed(2));
+        const ivaUsd = taxCfg.pricesIncludeIva
+          ? Number((totalUsd - baseUsd).toFixed(2))
+          : Number((baseUsd * (taxCfg.ivaRate / 100)).toFixed(2));
+        const subtotalWithIvaUsd = taxCfg.pricesIncludeIva
+          ? totalUsd
+          : Number((baseUsd + ivaUsd).toFixed(2));
+        const foreignPaidUsd =
+          paymentMethod === 'pago_movil'
+            ? 0
+            : paymentMethod === 'mixto'
+            ? Math.min(subtotalWithIvaUsd, mixedCashUsd)
+            : subtotalWithIvaUsd;
+        const igtfUsd =
+          taxCfg.isSpecialTaxpayer && foreignPaidUsd > 0
+            ? Number((foreignPaidUsd * (taxCfg.igtfRate / 100)).toFixed(2))
+            : 0;
+        const finalTotalUsd = Number((subtotalWithIvaUsd + igtfUsd).toFixed(2));
+        const totalBs = Number((finalTotalUsd * state.bcvRate).toFixed(2));
+        const remainingUsd = Math.max(
+          0,
+          Number((subtotalWithIvaUsd - foreignPaidUsd).toFixed(2))
+        );
         const remainingBs =
           paymentMethod === 'mixto'
             ? Number((remainingUsd * state.bcvRate).toFixed(2))
@@ -536,7 +572,10 @@ export function createPosApiMiddleware() {
           closedAt: nowIso,
           orderIds: Array.from(orderIds),
           orderNumbers: tableOrders.map((o) => o.orderNumber),
-          totalUsd,
+          baseUsd,
+          ivaUsd,
+          igtfUsd,
+          totalUsd: finalTotalUsd,
           totalBs,
           bcvRate: state.bcvRate,
           paymentMethod,
@@ -582,6 +621,14 @@ export function createPosApiMiddleware() {
           nextState.catalogConfig = body.catalogConfig;
         }
 
+        if (body?.taxConfig && typeof body.taxConfig === 'object') {
+          nextState.taxConfig = {
+            ...DEFAULT_TAX_CONFIG,
+            ...(state.taxConfig || {}),
+            ...body.taxConfig,
+          };
+        }
+
         if (typeof body?.autoPrintKitchen === 'boolean') {
           nextState.autoPrintKitchen = body.autoPrintKitchen;
         }
@@ -608,6 +655,7 @@ export function createPosApiMiddleware() {
           ...state,
           availabilityMap: {},
           catalogConfig: structuredClone(DEFAULT_CATALOG_CONFIG),
+          taxConfig: structuredClone(DEFAULT_TAX_CONFIG),
           orderCounter: 100,
           tableAccounts: {},
           orders: [],
